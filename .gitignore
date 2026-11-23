@@ -1,0 +1,67 @@
+# Python virtual environments & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing & Linting
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Node & Frontend dependencies/build
+node_modules/
+.npm
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Databases & local storage
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploaded evidence, datasets, and generated models (keep folders via .gitkeep)
+/data/uploads/*
+!/data/uploads/.gitkeep
+/data/datasets/*
+!/data/datasets/.gitkeep
+/models/*
+!/models/.gitkeep
+
+# IDEs & OS files
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
