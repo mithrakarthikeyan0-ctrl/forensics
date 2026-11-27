@@ -23,6 +23,16 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 
+def init_db() -> None:
+    """Initialize database tables from registered SQLAlchemy models."""
+    from app.models.case import Case  # noqa: F401
+    from app.models.evidence import Evidence  # noqa: F401
+    from app.models.provenance import Provenance  # noqa: F401
+    from app.models.processing_log import ProcessingLog  # noqa: F401
+
+    Base.metadata.create_all(bind=engine)
+
+
 def get_db():
     """FastAPI dependency that yields an independent database session per request.
 

@@ -1,36 +1,44 @@
-"""Pydantic schemas for forensic evidence validation and responses."""
+"""Pydantic schemas for Evidence validation, serialization, and verification."""
 
 from datetime import datetime
-from typing import Optional
+from typing import Any, Dict, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class EvidenceBase(BaseModel):
-    """Base evidence properties."""
+    """Base properties for an evidence item."""
 
-    filename: str
-    source: Optional[str] = None
-    notes: Optional[str] = None
-
-
-class EvidenceCreate(EvidenceBase):
-    """Schema for creating a new evidence record."""
-
-    file_path: str
-    sha256_hash: str = Field(min_length=64, max_length=64, pattern=r"^[a-fA-F0-9]{64}$")
+    original_filename: str
+    file_type: str
+    file_size: int
     mime_type: str
-    file_size_bytes: int = Field(ge=0)
+    source_device: Optional[str] = None
+    original_timestamp: Optional[datetime] = None
 
 
 class EvidenceResponse(EvidenceBase):
-    """Schema for returning evidence details to API clients."""
+    """Schema for returning evidence details."""
 
     id: int
-    file_path: str
+    case_id: int
+    stored_filename: str
     sha256_hash: str
-    mime_type: str
-    file_size_bytes: int
-    created_at: datetime
-    updated_at: datetime
+    extracted_metadata: Optional[Dict[str, Any]] = None
+    processing_status: str
+    uploaded_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EvidenceVerifyResponse(BaseModel):
+    """Schema returned after cryptographic integrity verification."""
+
+    evidence_id: int
+    original_filename: str
+    stored_filename: str
+    original_sha256: str
+    recalculated_sha256: str
+    integrity_status: str = Field(description="'verified' if hashes match, 'compromised' otherwise")
+    matches: bool
+    verified_at: datetime
+    message: str

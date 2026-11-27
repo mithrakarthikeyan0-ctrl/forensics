@@ -1,9 +1,12 @@
 """Unit and integration tests for backend health check endpoint."""
 
-from fastapi.testclient import TestClient
-from app.main import app
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, init_db
 from app.api.v1.endpoints.health import check_health
+
+
+def test_database_initialization():
+    """Verify that init_db executes cleanly and creates tables."""
+    init_db()
 
 
 def test_health_check_function():

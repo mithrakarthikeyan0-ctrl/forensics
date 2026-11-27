@@ -29,7 +29,11 @@ class Settings(BaseSettings):
     # File Storage Paths (relative to backend folder)
     UPLOAD_DIR: str = "../data/uploads"
     DATASETS_DIR: str = "../data/datasets"
-    MODELS_DIR: str = "../models"
+    TRAINED_MODELS_DIR: str = "../trained_models"
+    MODELS_DIR: str = "../trained_models"
+
+    # Ingestion & Security Limits (100MB default limit)
+    MAX_FILE_SIZE_BYTES: int = 100 * 1024 * 1024
 
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),

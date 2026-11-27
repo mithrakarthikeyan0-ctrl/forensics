@@ -1,7 +1,9 @@
-"""SQLAlchemy model for ingested forensic evidence and cryptographic provenance."""
+"""SQLAlchemy model representing an ingested digital evidence item."""
 
 from datetime import datetime, timezone
-from sqlalchemy import Column, DateTime, Integer, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy.orm import relationship
+
 from app.core.database import Base
 
 
@@ -10,20 +12,41 @@ def utc_now():
 
 
 class Evidence(Base):
-    """Represents a forensic evidence item with cryptographic hash and metadata."""
+    """Digital evidence file with metadata and cryptographic provenance tracking."""
 
     __tablename__ = "evidence"
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    filename = Column(String(255), nullable=False)
-    file_path = Column(String(1024), nullable=False)
-    sha256_hash = Column(String(64), nullable=False, unique=True, index=True)
-    mime_type = Column(String(100), nullable=False, default="application/octet-stream")
-    file_size_bytes = Column(Integer, nullable=False, default=0)
-    source = Column(String(255), nullable=True)
-    notes = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=utc_now, nullable=False)
-    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
+    case_id = Column(Integer, ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    original_filename = Column(String(255), nullable=False)
+    stored_filename = Column(String(255), unique=True, index=True, nullable=False)
+    file_type = Column(String(50), nullable=False, index=True)  # IMAGE, VIDEO, AUDIO, DOCUMENT, LOG
+    file_size = Column(Integer, nullable=False, default=0)       # Size in bytes
+    mime_type = Column(String(100), nullable=False)
+    sha256_hash = Column(String(64), nullable=False, index=True)
+    source_device = Column(String(255), nullable=True)
+    original_timestamp = Column(DateTime(timezone=True), nullable=True)
+    extracted_metadata = Column(JSON, nullable=True, default=dict)
+    processing_status = Column(String(50), nullable=False, default="completed")
+    uploaded_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    # Relationships
+    case = relationship("Case", back_populates="evidence_items")
+    provenance = relationship(
+        "Provenance",
+        back_populates="evidence",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    processing_logs = relationship(
+        "ProcessingLog",
+        back_populates="evidence",
+        cascade="all, delete-orphan",
+        order_by="ProcessingLog.id.asc()",
+    )
 
     def __repr__(self) -> str:
-        return f"<Evidence(id={self.id}, filename='{self.filename}', sha256='{self.sha256_hash[:8]}...')>"
+        return (
+            f"<Evidence(id={self.id}, file='{self.original_filename}', "
+            f"type='{self.file_type}', hash='{self.sha256_hash[:8]}...')>"
+        )

@@ -54,6 +54,8 @@ dist-ssr/
 !/data/uploads/.gitkeep
 /data/datasets/*
 !/data/datasets/.gitkeep
+/trained_models/*
+!/trained_models/.gitkeep
 /models/*
 !/models/.gitkeep
 

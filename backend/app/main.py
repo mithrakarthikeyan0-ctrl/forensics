@@ -6,14 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.api import api_router
 from app.core.config import settings
-from app.core.database import Base, engine
+from app.core.database import init_db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan context manager for startup and shutdown events."""
     # Create SQLite database tables on startup if they don't already exist
-    Base.metadata.create_all(bind=engine)
+    init_db()
     yield
 
 
@@ -34,7 +34,8 @@ if settings.BACKEND_CORS_ORIGINS:
         allow_headers=["*"],
     )
 
-# Include versioned API routes under /api/v1
+# Mount API routes at /api as well as versioned /api/v1
+app.include_router(api_router, prefix="/api")
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 
@@ -44,5 +45,6 @@ def root():
     return {
         "message": f"Welcome to {settings.PROJECT_NAME}",
         "docs_url": "/docs",
-        "health_check": f"{settings.API_V1_STR}/health",
+        "health_check": "/api/health",
+        "cases_endpoint": "/api/cases",
     }
