@@ -1,7 +1,7 @@
 """SQLAlchemy model representing an ingested digital evidence item."""
 
 from datetime import datetime, timezone
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -30,6 +30,10 @@ class Evidence(Base):
     processing_status = Column(String(50), nullable=False, default="completed")
     uploaded_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
+    __table_args__ = (
+        UniqueConstraint("id", "case_id", name="uq_evidence_id_case"),
+    )
+
     # Relationships
     case = relationship("Case", back_populates="evidence_items")
     provenance = relationship(
@@ -38,11 +42,37 @@ class Evidence(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
+    features = relationship(
+        "ExtractedFeature",
+        back_populates="evidence",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    embeddings = relationship(
+        "EvidenceEmbedding",
+        back_populates="evidence",
+        cascade="all, delete-orphan",
+        order_by="EvidenceEmbedding.chunk_index.asc()",
+    )
     processing_logs = relationship(
         "ProcessingLog",
         back_populates="evidence",
         cascade="all, delete-orphan",
         order_by="ProcessingLog.id.asc()",
+    )
+    temporal_observations = relationship(
+        "TemporalObservation",
+        back_populates="evidence",
+        cascade="all, delete-orphan",
+        order_by="TemporalObservation.id.asc()",
+    )
+    claims = relationship(
+        "EvidenceClaim",
+        back_populates="evidence",
+        primaryjoin="Evidence.id == EvidenceClaim.evidence_id",
+        foreign_keys="EvidenceClaim.evidence_id",
+        cascade="all, delete-orphan",
+        order_by="EvidenceClaim.id.asc()",
     )
 
     def __repr__(self) -> str:

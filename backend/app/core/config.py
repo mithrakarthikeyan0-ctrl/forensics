@@ -1,16 +1,21 @@
 """Application configuration settings using Pydantic Settings."""
 
 import os
+from pathlib import Path
 from typing import List, Union
 from pydantic import AnyHttpUrl, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_CORE_DIR = Path(__file__).resolve().parent
+_BACKEND_DIR = _CORE_DIR.parent.parent
+_PROJECT_ROOT = _BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
     """Core application settings loaded from environment variables or defaults."""
 
     # Project Information
-    PROJECT_NAME: str = "Provenance-Aware Multimodal Forensic Intelligence Framework"
+    PROJECT_NAME: str = "CrossCheck — Provenance-Aware Multimodal Forensic Intelligence Framework"
     VERSION: str = "0.1.0"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
@@ -26,11 +31,11 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
     ]
 
-    # File Storage Paths (relative to backend folder)
-    UPLOAD_DIR: str = "../data/uploads"
-    DATASETS_DIR: str = "../data/datasets"
-    TRAINED_MODELS_DIR: str = "../trained_models"
-    MODELS_DIR: str = "../trained_models"
+    # File Storage Paths (anchored to project root)
+    UPLOAD_DIR: str = str(_PROJECT_ROOT / "data" / "uploads")
+    DATASETS_DIR: str = str(_PROJECT_ROOT / "data" / "datasets")
+    TRAINED_MODELS_DIR: str = str(_PROJECT_ROOT / "models")
+    MODELS_DIR: str = str(_PROJECT_ROOT / "models")
 
     # Ingestion & Security Limits (100MB default limit)
     MAX_FILE_SIZE_BYTES: int = 100 * 1024 * 1024

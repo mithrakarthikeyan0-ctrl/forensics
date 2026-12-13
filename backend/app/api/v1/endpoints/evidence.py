@@ -2,18 +2,43 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.case import Case
 from app.models.evidence import Evidence
+from app.models.extracted_feature import ExtractedFeature
 from app.models.processing_log import ProcessingLog
 from app.models.provenance import Provenance
 from app.schemas.evidence import EvidenceResponse, EvidenceVerifyResponse
+from app.schemas.extracted_feature import (
+    ExtractedFeatureResponse,
+    ExtractionStatusResponse,
+    ExtractionTriggerRequest,
+)
 from app.schemas.provenance import ProvenanceResponse
+from app.schemas.embedding import (
+    EmbeddingGenerateRequest,
+    EmbeddingGenerateResponse,
+    EmbeddingStatusResponse,
+    EmbeddingItemResponse,
+    EmbeddingSearchRequest,
+    EmbeddingSearchResponse,
+)
+from app.services.feature_extraction import (
+    get_extracted_features,
+    run_feature_extraction,
+)
+from app.services.embedding_pipeline import (
+    generate_evidence_embeddings,
+    get_evidence_embeddings_status,
+    get_evidence_embeddings_list,
+    search_evidence_embeddings,
+)
 from app.services.hasher import verify_file_hash
 
 router = APIRouter()
@@ -28,6 +53,55 @@ def get_evidence_or_404(evidence_id: int, db: Session) -> Evidence:
             detail=f"Evidence with ID {evidence_id} not found.",
         )
     return evidence
+
+
+@router.post(
+    "/evidence/embeddings/search",
+    response_model=EmbeddingSearchResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Semantic Vector Similarity Search Across Evidence Chunks",
+)
+def search_embeddings(
+    payload: EmbeddingSearchRequest,
+    db: Session = Depends(get_db),
+) -> EmbeddingSearchResponse:
+    """Search ingested evidence chunks using cosine similarity in semantic embedding space.
+
+    Strictly scoped to an existing investigation case (`case_id`).
+    """
+    case = db.query(Case).filter(Case.id == payload.case_id).first()
+    if not case:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Investigation Case ID {payload.case_id} not found.",
+        )
+
+    try:
+        results = search_evidence_embeddings(
+            db=db,
+            query=payload.query,
+            case_id=payload.case_id,
+            evidence_id=payload.evidence_id,
+            top_k=payload.top_k,
+            min_score=payload.min_score,
+            model_name=payload.model_name,
+        )
+        return EmbeddingSearchResponse(**results)
+    except LookupError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except RuntimeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Embedding search error: {str(e)}",
+        )
 
 
 @router.get(
@@ -164,3 +238,139 @@ def download_evidence_file(evidence_id: int, db: Session = Depends(get_db)) -> F
         filename=evidence.original_filename,
         media_type=evidence.mime_type,
     )
+
+
+@router.post(
+    "/evidence/{evidence_id}/extract",
+    response_model=ExtractedFeatureResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Trigger Multimodal Feature Extraction",
+)
+def trigger_feature_extraction(
+    evidence_id: int,
+    payload: ExtractionTriggerRequest = ExtractionTriggerRequest(),
+    db: Session = Depends(get_db),
+) -> ExtractedFeature:
+    """Trigger or re-run multimodal feature extraction for an evidence asset."""
+    return run_feature_extraction(evidence_id, db, reextract=payload.reextract)
+
+
+@router.get(
+    "/evidence/{evidence_id}/features",
+    response_model=ExtractedFeatureResponse,
+    summary="Get Extracted Multimodal Features",
+)
+def get_features(
+    evidence_id: int, db: Session = Depends(get_db)
+) -> ExtractedFeature:
+    """Retrieve structured extracted features (dimensions, EXIF, text, chunks, log events)."""
+    return get_extracted_features(evidence_id, db)
+
+
+@router.get(
+    "/evidence/{evidence_id}/features/status",
+    response_model=ExtractionStatusResponse,
+    summary="Get Feature Extraction Status & Errors",
+)
+def get_features_status(
+    evidence_id: int, db: Session = Depends(get_db)
+) -> ExtractionStatusResponse:
+    """Retrieve processing status, error list, and timestamps for feature extraction."""
+    evidence = get_evidence_or_404(evidence_id, db)
+    feature_record = (
+        db.query(ExtractedFeature)
+        .filter(ExtractedFeature.evidence_id == evidence_id)
+        .first()
+    )
+
+    if not feature_record:
+        return ExtractionStatusResponse(
+            evidence_id=evidence.id,
+            modality=evidence.file_type.lower(),
+            extraction_status="pending",
+            extraction_timestamp=None,
+            errors=[],
+            extractor_service=None,
+        )
+
+    return ExtractionStatusResponse(
+        evidence_id=evidence.id,
+        modality=feature_record.modality,
+        extraction_status=feature_record.extraction_status,
+        extraction_timestamp=feature_record.extraction_timestamp,
+        errors=feature_record.errors or [],
+        extractor_service=feature_record.extractor_service,
+    )
+
+
+# =============================================================================
+# Milestone 2B: Text Semantic Embedding Endpoints
+# =============================================================================
+
+@router.post(
+    "/evidence/{evidence_id}/embeddings/generate",
+    response_model=EmbeddingGenerateResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Generate Semantic Embeddings for Evidence Chunks",
+)
+def generate_embeddings_endpoint(
+    evidence_id: int,
+    payload: EmbeddingGenerateRequest = EmbeddingGenerateRequest(),
+    db: Session = Depends(get_db),
+) -> EmbeddingGenerateResponse:
+    """Generate 384-dimensional dense semantic vectors using sentence-transformers/all-MiniLM-L6-v2."""
+    get_evidence_or_404(evidence_id, db)
+    try:
+        result = generate_evidence_embeddings(
+            db=db,
+            evidence_id=evidence_id,
+            reprocess=payload.reprocess,
+            model_name=payload.model_name,
+        )
+        return EmbeddingGenerateResponse(**result)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except RuntimeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Embedding model execution error: {str(e)}",
+        )
+
+
+@router.get(
+    "/evidence/{evidence_id}/embeddings/status",
+    response_model=EmbeddingStatusResponse,
+    summary="Get Evidence Embedding Generation Status",
+)
+def get_embeddings_status_endpoint(
+    evidence_id: int,
+    model_name: Optional[str] = None,
+    db: Session = Depends(get_db),
+) -> EmbeddingStatusResponse:
+    """Retrieve status, count, and model metadata for an evidence item's embeddings."""
+    get_evidence_or_404(evidence_id, db)
+    status_data = get_evidence_embeddings_status(
+        db=db, evidence_id=evidence_id, model_name=model_name
+    )
+    return EmbeddingStatusResponse(**status_data)
+
+
+@router.get(
+    "/evidence/{evidence_id}/embeddings",
+    response_model=List[EmbeddingItemResponse],
+    summary="List Granular Embeddings for Evidence Item",
+)
+def get_embeddings_endpoint(
+    evidence_id: int,
+    model_name: Optional[str] = None,
+    db: Session = Depends(get_db),
+) -> List[EmbeddingItemResponse]:
+    """Retrieve list of embedded chunks for an evidence item."""
+    get_evidence_or_404(evidence_id, db)
+    records = get_evidence_embeddings_list(
+        db=db, evidence_id=evidence_id, model_name=model_name
+    )
+    return [EmbeddingItemResponse.model_validate(r) for r in records]

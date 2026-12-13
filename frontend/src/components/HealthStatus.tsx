@@ -25,7 +25,25 @@ export const HealthStatus: React.FC = () => {
   }
 
   useEffect(() => {
-    checkHealth()
+    let cancelled = false
+    fetchHealthStatus()
+      .then((data) => {
+        if (!cancelled) {
+          setHealth(data)
+          setError(null)
+          setLoading(false)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to connect to backend service')
+          setHealth(null)
+          setLoading(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   return (

@@ -1,8 +1,8 @@
-# Forensic System Architecture & Provenance Engine Specification
+# CrossCheck — System Architecture & Provenance Engine Specification
 
 ## 1. Executive Architecture Summary
 
-The **Provenance-Aware Multimodal Forensic Intelligence Framework** is architected on a zero-trust evidence handling paradigm. Every digital artifact ingested into the platform is subjected to cryptographic fingerprinting, signature-level format verification, and automated deep metadata extraction prior to registration in the provenance ledger.
+**CrossCheck** (**CrossCheck — Provenance-Aware Multimodal Forensic Intelligence Framework**) is architected on a zero-trust evidence handling paradigm. Every digital artifact ingested into the platform is subjected to cryptographic fingerprinting, signature-level format verification, and automated deep metadata extraction prior to registration in the provenance ledger.
 
 ```mermaid
 graph TD

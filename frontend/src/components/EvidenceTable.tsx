@@ -2,7 +2,10 @@ import React, { useState } from 'react'
 import {
   fetchEvidenceMetadata,
   fetchEvidenceProvenance,
+  generateImageEmbedding,
+  generateTextEmbeddings,
   getEvidenceDownloadUrl,
+  triggerFeatureExtraction,
   verifyEvidenceIntegrity,
 } from '../services/api'
 import type { Evidence, Provenance } from '../types'
@@ -27,8 +30,51 @@ export const EvidenceTable: React.FC<EvidenceTableProps> = ({
 
   const [selectedProv, setSelectedProv] = useState<Provenance | null>(null)
   const [verifyingId, setVerifyingId] = useState<number | null>(null)
+  const [processingKey, setProcessingKey] = useState<string | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [verifyStatus, setVerifyStatus] = useState<Record<number, { matches: boolean; message: string }>>({})
   const [copiedHash, setCopiedHash] = useState<string | null>(null)
+
+  const handleExtractFeatures = async (ev: Evidence) => {
+    setProcessingKey(`feat-${ev.id}`)
+    setActionNotice(null)
+    try {
+      const res = await triggerFeatureExtraction(ev.id, false)
+      setActionNotice(
+        `Extracted features for ${ev.original_filename} (${res.modality}: ${res.extraction_status}).`
+      )
+      onRefreshNeeded()
+    } catch (err: unknown) {
+      setActionNotice(
+        err instanceof Error ? err.message : `Feature extraction failed for ${ev.original_filename}`
+      )
+    } finally {
+      setProcessingKey(null)
+    }
+  }
+
+  const handleGenerateEmbeddings = async (ev: Evidence) => {
+    setProcessingKey(`emb-${ev.id}`)
+    setActionNotice(null)
+    try {
+      if (ev.file_type.toUpperCase() === 'IMAGE') {
+        const res = await generateImageEmbedding(ev.id, false)
+        setActionNotice(`CLIP embedding for ${ev.original_filename}: ${res.status}.`)
+      } else {
+        const res = await generateTextEmbeddings(ev.id, false)
+        setActionNotice(
+          `Text embeddings for ${ev.original_filename}: ${res.embedded_chunks}/${res.total_chunks} chunks (${res.status}).`
+        )
+      }
+      onRefreshNeeded()
+    } catch (err: unknown) {
+      setActionNotice(
+        err instanceof Error ? err.message : `Embedding generation failed for ${ev.original_filename}`
+      )
+    } finally {
+      setProcessingKey(null)
+    }
+  }
 
   const handleVerify = async (ev: Evidence) => {
     setVerifyingId(ev.id)
@@ -123,12 +169,17 @@ export const EvidenceTable: React.FC<EvidenceTableProps> = ({
   return (
     <>
       <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold text-slate-100">Ingested Evidence Vault</h3>
           <span className="text-xs bg-slate-800 text-slate-300 px-2.5 py-1 rounded font-mono">
             {evidenceList.length} items
           </span>
         </div>
+        {actionNotice && (
+          <div className="px-6 py-2.5 bg-slate-950/90 border-b border-slate-800 text-xs text-indigo-300">
+            {actionNotice}
+          </div>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -199,6 +250,26 @@ export const EvidenceTable: React.FC<EvidenceTableProps> = ({
                       )}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                      {/* Extract Features */}
+                      <button
+                        onClick={() => handleExtractFeatures(ev)}
+                        disabled={processingKey !== null}
+                        className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-sky-300 rounded font-medium transition cursor-pointer disabled:opacity-50"
+                        title="Extract multimodal structural & EXIF features"
+                      >
+                        {processingKey === `feat-${ev.id}` ? 'Extracting...' : 'Features'}
+                      </button>
+
+                      {/* Generate Embeddings */}
+                      <button
+                        onClick={() => handleGenerateEmbeddings(ev)}
+                        disabled={processingKey !== null}
+                        className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-purple-300 rounded font-medium transition cursor-pointer disabled:opacity-50"
+                        title="Generate MiniLM text or CLIP image embeddings"
+                      >
+                        {processingKey === `emb-${ev.id}` ? 'Embedding...' : 'Embed'}
+                      </button>
+
                       {/* Verify Button */}
                       <button
                         onClick={() => handleVerify(ev)}

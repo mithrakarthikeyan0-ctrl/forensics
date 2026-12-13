@@ -28,7 +28,24 @@ export const CaseList: React.FC<CaseListProps> = ({ onSelectCase }) => {
   }
 
   useEffect(() => {
-    loadCases()
+    let cancelled = false
+    fetchCases()
+      .then((data) => {
+        if (!cancelled) {
+          setCases(data)
+          setError(null)
+          setLoading(false)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to fetch cases')
+          setLoading(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleCaseCreated = (newCase: Case) => {
